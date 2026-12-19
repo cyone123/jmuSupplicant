@@ -1,4 +1,5 @@
 #include "mento_myfun.h"
+#include <string.h>
 
 static u_int32_t echoKey = 0, echoNo = 0x0000102B; /* Echo阶段所需 */
 
@@ -18,10 +19,11 @@ void fillEchoPacket(uint8_t *echoBuf)
 
 void getEchoKey(const uint8_t *capBuf)
 {
-  int i, offset = 0x1c+capBuf[0x1b]+0x69+24;	/* 通过比较了大量抓包，通用的提取点就是这样的 */
-  u_char *base;
-  echoKey = ntohl(*(u_int32_t *)(capBuf+offset));
-  base = (u_char *)(&echoKey);
+  int i;
+  echoNo = 0x0000102B;
+  memcpy(&echoKey, capBuf + echo_key_offset(capBuf), sizeof echoKey);
+  echoKey = ntohl(echoKey);
+  u_char *base = (u_char *)(&echoKey);
   for (i=0; i<4; i++)
     base[i] = encode(base[i]);
 
