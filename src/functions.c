@@ -208,12 +208,9 @@ int midnight_relogin()
   midnight_mode_change_tail_data = 1;
   user_input_ipaddr = NULL; // clean user_input_ipaddr, to get the network card real ip addr
   user_input_mask = NULL;
-  service_company = NULL;
-  // 重认证时服务名不能用'教育网接入',必须选择 '联通','电信'或'移动'
-  // 这里写死,选联通
-  service_company = (char*)calloc(1, sizeof(2));
-  strcpy(service_company, "1");
-  
+  // 保留 midnight 模式原有的第二次认证服务。
+  service_company = "1";
+
   // 重新初始化认证参数
   init_login_config();
   alarm(0);
@@ -252,58 +249,9 @@ int midnight_relogin()
 //------------------------------------------------------------------------
 int relogin_when_receive_failure_frame()
 {
-  extern char *user_input_ipaddr;
-  extern char *user_input_mask;
-  extern char *user_input_ipaddr_bp;
-  extern char *user_input_mask_bp;
-  extern char *service_company;
-  extern char *service_company_bp;
-  extern unsigned int midnight;
-  extern unsigned int midnight_bp;
   extern NIC_STRUCT nic_info;
   extern SEND_FRAME_TYPE current_state;
-
-  static unsigned int relogin_number = 0; // 重认证次数,超过5次停止重认证
-
-
- if(relogin_number > 5)
- {
-   fprintf(stdout, "\n\nregloin over 5 times, please check your username, password or service name\n\n");
-   exit(1);
- }
- fprintf(stdout, "\n\nThe program is running relogin function.\n\n\n");
- if(user_input_ipaddr_bp != NULL)
-  {
-    // 用户输入的 ipaddr, 保存在 char **argv 数组中。无法 free()
-    // 第二次至第五次重认证时, ipaddr 保存在 jmuSupplicant malloc()
-    // 出来的内存中,因此可以正常 free()
-    if(relogin_number)
-      free(user_input_ipaddr);
-    user_input_ipaddr = user_input_ipaddr_bp;
-    user_input_ipaddr_bp = NULL;
-  }
-  if(user_input_mask_bp != NULL)
-  {
-    if(relogin_number)
-      free(user_input_mask);
-    user_input_mask = user_input_mask_bp;
-    user_input_mask_bp = NULL;
-  }
-  if(midnight_bp)
-  {
-    midnight = midnight_bp;
-    midnight_bp = 0;
-  }
-  if(service_company_bp != NULL)
-  {
-    if(relogin_number)
-      free(service_company);
-    service_company = service_company_bp;
-    service_company = NULL;
-  }
-  relogin_number++;
-
-  init_login_config();
+  // 复用已解析的服务名和静态地址，仅刷新自动获取的网卡参数。
   alarm(0);
 
   if(init_NIC_address(&nic_info) == -1) { // get network interface card MAC, ip, mask
@@ -318,10 +266,8 @@ int relogin_when_receive_failure_frame()
   alarm(10);
   current_state = EAPOL_START;
 
-  send_eap_frame(EAPOL_START, NULL);
+  return send_eap_frame(EAPOL_START, NULL);
 }
-
-
 
 //------function----------------------------------------------------------
 // name: 

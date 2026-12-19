@@ -38,18 +38,7 @@ uint8_t *service_name = NULL; //  Hex 格式服务名, 用于填充到认证 fra
 char *network_interface_card_name = NULL; // 用于存储用户输入的网卡名
 unsigned int username_length = 0;
 unsigned int password_length = 0;
-unsigned int ipaddr_length = 0;
-unsigned int mask_length = 0;
 NIC_STRUCT nic_info;  // 网络设备信息结构体,包含 ip, netmask, gateway 等等
-
-// 保存参数信息, 用于登录失败重新登陆
-char *username_bp = NULL;
-char *password_bp = NULL;
-char *user_input_ipaddr_bp = NULL;
-char *user_input_mask_bp = NULL;
-char *service_company_bp = NULL;
-unsigned int midnight_bp = 0;
-
 
 //------function----------------------------------------------------------
 // name: 
@@ -75,22 +64,10 @@ void init_login_config()
   username_length = strlen(username);
   password_length = strlen(password);
 
-  // 如果用户指定了断网登录模式,保存下来用以认证失败时重新认证
-  if(midnight == 1)
-  {
-    midnight_bp = midnight;
-  }
-
   if(network_interface_card_name != NULL)
   {
-   memset(nic_info.nic_name, '\0', sizeof(NIC_SIZE * sizeof(char)));
-   memcpy(nic_info.nic_name, network_interface_card_name, sizeof(nic_info.nic_name));
+    snprintf(nic_info.nic_name, sizeof(nic_info.nic_name), "%s", network_interface_card_name);
   }
-
-#if defined(DEBUG)
-  fprintf(stdout, "the received password from user input is : %s\n"
-          "and the password length is %d\n", password, password_length);
-#endif
 
   init_gateway();
   init_DNS();
@@ -184,10 +161,6 @@ static void init_netmask()
       fprintf(stderr, "Invalid netmask address\n");
       exit(EXIT_FAILURE);
     }
-    // 如果用户指定了 netmask 地址,保存下来用以认证失败时重新认证
-    mask_length = strlen(user_input_mask);
-    user_input_mask_bp = (char*)calloc(mask_length + 1, sizeof(char));
-    memcpy(user_input_mask_bp, user_input_mask, mask_length + 1);
   } 
   
   return;
@@ -203,10 +176,6 @@ static void init_ipaddr()
       fprintf(stderr, "Invalid ip address\n");
       exit(EXIT_FAILURE);
     }
-    // 如果用户指定了 ip 地址,保存下来用以认证失败时重新认证
-    ipaddr_length = strlen(user_input_ipaddr);
-    user_input_ipaddr_bp = (char*)calloc(ipaddr_length + 1, sizeof(char));
-    memcpy(user_input_ipaddr_bp, user_input_ipaddr, ipaddr_length + 1);
   } 
 
   return;
@@ -214,46 +183,27 @@ static void init_ipaddr()
 
 static void init_service_name()
 {
-  if(service_company == NULL) { // 用户未输入服务名,默认以'教育网'登录
-    service_name = (uint8_t*)malloc(DEFAULT_SERVICE_NAME_SIZE * sizeof(uint8_t));
-    memset(service_name, 0x00, DEFAULT_SERVICE_NAME_SIZE);
+  free(service_name);
+  service_name = calloc(DEFAULT_SERVICE_NAME_SIZE, 1);
+  unsigned int integer_type_service_company = service_company ? (unsigned)atoi(service_company) % 4 : 0;
+  switch(integer_type_service_company) {
+  // Education network
+  case 0:
     memcpy(service_name, SERVICE_EDUCATION, SERVICE_EDUCATION_LENGTH);
-  } else {
-    // 用户指定了'服务名',保存下来用以认证失败时重新认证
-    service_company_bp = (char*)calloc(2, sizeof(char));
-    memcpy(service_company_bp, service_company, 2);
-
-    // 判断'服务名'具体为哪一个
-    unsigned int integer_type_service_company = atoi(service_company);
-    integer_type_service_company %= 4;
-    switch(integer_type_service_company) {
-    // Education network
-    case 0:
-      service_name = (uint8_t*)malloc(DEFAULT_SERVICE_NAME_SIZE * sizeof(uint8_t));
-      memset(service_name, 0x00, DEFAULT_SERVICE_NAME_SIZE);
-      memcpy(service_name, SERVICE_EDUCATION, SERVICE_EDUCATION_LENGTH);
-      break;
-    // China Unicom network
-    case 1:
-      service_name = (uint8_t*)malloc(DEFAULT_SERVICE_NAME_SIZE * sizeof(uint8_t));
-      memset(service_name, 0x00, DEFAULT_SERVICE_NAME_SIZE);
-      memcpy(service_name, SERVICE_CHINA_UNICOM, SERVICE_CHINA_UNICOM_LENGTH);
-      break;
-    // China mobile network
-    case 2:
-      service_name = (uint8_t*)malloc(DEFAULT_SERVICE_NAME_SIZE * sizeof(uint8_t));
-      memset(service_name, 0x00, DEFAULT_SERVICE_NAME_SIZE);
-      memcpy(service_name, SERVICE_CHINA_MOBILE,SERVICE_CHINA_MOBILE_LENGTH);
-      break;
-    // China Telecom network
-    case 3:
-      service_name = (uint8_t*)malloc(DEFAULT_SERVICE_NAME_SIZE * sizeof(uint8_t));
-      memset(service_name, 0x00, DEFAULT_SERVICE_NAME_SIZE);
-      memcpy(service_name, SERVICE_CHINA_TELECOM, SERVICE_CHINA_TELECOM_LENGTH);
-      break;
-    }
+    break;
+  // China Unicom network
+  case 1:
+    memcpy(service_name, SERVICE_CHINA_UNICOM, SERVICE_CHINA_UNICOM_LENGTH);
+    break;
+  // China mobile network
+  case 2:
+    memcpy(service_name, SERVICE_CHINA_MOBILE,SERVICE_CHINA_MOBILE_LENGTH);
+    break;
+  // China Telecom network
+  case 3:
+    memcpy(service_name, SERVICE_CHINA_TELECOM, SERVICE_CHINA_TELECOM_LENGTH);
+    break;
   }
-
   return;
 }
 
@@ -500,7 +450,7 @@ static void PrintInitConfig()
   char* isp_name = NULL;
   printf("\nUserName:\t%s\n", username);
   printf("Network Card:\t%s\n", nic_info.nic_name);
-  unsigned int integer_type_service_company = atoi(service_company);
+  unsigned int integer_type_service_company = service_company ? atoi(service_company) : 0;
   integer_type_service_company %= 4;
   switch(integer_type_service_company) {
     case 0:
