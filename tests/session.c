@@ -92,6 +92,13 @@ int main(void)
   replay(&s, "IS", 5, 5, 40);
   replay(&s, "ISX", 0, 3, 0);
   replay(&s, "I", 2, 2, 0);
+  // An unavailable interface after a verified check must force a new session.
+  probe_enabled = 1;
+  s.probe.reachable_once = 1;
+  strcpy(nic_info.nic_name, "jmu-missing");
+  replay(&s, "IS", 0, 7, 90);
+  assert(s.probe.cooldown == 270);
+  probe_enabled = 0;
   assert(daemon_calls == 1);
   midnight = 1;
   events = "IS";
