@@ -91,4 +91,5 @@ int main(void)
   fail_at = 0;
   assert(run_session(&s, NULL) == 1);
   assert(!midnight && midnight_mode_change_tail_data);
+  replay(&s, "IMSF", 0, 4, 0);
 }

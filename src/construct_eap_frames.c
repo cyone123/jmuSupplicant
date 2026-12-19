@@ -86,7 +86,7 @@ static void construct_ethernet_frame_header(uint8_t *packet, const uint8_t *src_
 void construct_eapol_start_frame(const uint8_t *frame)
 {
   const uint16_t EAPOL_START_PACKET_LENGTH  = 524;  // send to server packet length
-  extern uint8_t eapol_start[];
+  extern uint8_t eapol_start[524];
   const uint8_t eapol_version[] = {0x01};
   const uint8_t eapol_type[] = {0x01}; // type: eapol start
   const uint8_t eapol_start_dst_MAC[] = {0x01, 0xd0, 0xf8, 0x00, 0x00, 0x03};
@@ -225,7 +225,7 @@ void construct_eapol_start_frame(const uint8_t *frame)
 
   if(midnight_mode_change_tail_data == 1) {
     // replace tail data in relogin process when midnight mode is on
-    memcpy(eapol_start + TAIL_DATA_ADDRESS_IN_START, SWITCH_SERVICE_TAIL_DATA_START, SWITCH_SERVICE_TAIL_DATA_START_LENGTH);
+    memcpy(eapol_start + TAIL_DATA_ADDRESS_IN_START, SWITCH_SERVICE_TAIL_DATA_START, sizeof eapol_start - TAIL_DATA_ADDRESS_IN_START);
   }
 
 #if defined(DEBUG)
@@ -261,7 +261,7 @@ void construct_eapol_start_frame(const uint8_t *frame)
 void construct_eap_response_identity_frame(const uint8_t *frame)
 {
   const uint16_t EAP_RESPONSE_IDENTITY_LENGTH  = 538;  // send to server packet length
-  extern uint8_t eap_response_identity[];
+  extern uint8_t eap_response_identity[538];
   const uint8_t eapol_version[] = {0x01};
   const uint8_t eapol_type[] = {0x00}; // type: eapol start
   const uint8_t eapol_frame_length[] = {0x00, 0x0e};
@@ -412,7 +412,8 @@ void construct_eap_response_identity_frame(const uint8_t *frame)
          ethernet_padding, EAP_IDENTITY_PADDING_LENGTH);
 // Filling eap trailer data
   memcpy(eap_response_identity + ETHERNET_TRAILER_ADDR,
-         ethernet_trailer, EAP_IDENTITY_TRAILER_LENGTH);
+         ethernet_trailer, sizeof eap_response_identity - ETHERNET_TRAILER_ADDR < sizeof ethernet_trailer
+           ? sizeof eap_response_identity - ETHERNET_TRAILER_ADDR : sizeof ethernet_trailer);
 // Filling service name
   memcpy(eap_response_identity + EAP_IDENTITY_RESPONSE_SERVICE_NAME_ADDR,
          service_name, SERVICE_NAME_LENGTH);
@@ -463,7 +464,7 @@ void construct_eap_response_identity_frame(const uint8_t *frame)
 void construct_eap_response_md5_challenge_frame(const uint8_t *frame)
 {
   const uint16_t EAP_RESPONSE_MD5_CHALLENGE_LENGTH  = 571;  // send to server packet length
-  extern uint8_t eap_response_md5_challenge[];
+  extern uint8_t eap_response_md5_challenge[571];
   const uint8_t eapol_version[] = {0x01};
   const uint8_t eapol_type[] = {0x00}; // type: eapol start
   const uint8_t eapol_frame_length[] = {0x00, 0x1f};
@@ -637,7 +638,8 @@ void construct_eap_response_md5_challenge_frame(const uint8_t *frame)
          ethernet_padding, EAP_MD5_CHALLENGE_PADDING_LENGTH);
 // Filling eap trailer data
   memcpy(eap_response_md5_challenge + ETHERNET_TRAILER_ADDR,
-         ethernet_trailer, EAP_MD5_CHALLENGE_TRAILER_LENGTH);
+         ethernet_trailer, sizeof eap_response_md5_challenge - ETHERNET_TRAILER_ADDR < sizeof ethernet_trailer
+           ? sizeof eap_response_md5_challenge - ETHERNET_TRAILER_ADDR : sizeof ethernet_trailer);
 
 // Filling network byte order ip addr
   memcpy(eap_response_md5_challenge + EAP_MD5_RESPONSE_IP_ADDR, encodeIP(nic_info.ipaddr.s_addr), sizeof(uint32_t));
@@ -659,7 +661,7 @@ void construct_eap_response_md5_challenge_frame(const uint8_t *frame)
   if(midnight_mode_change_tail_data == 1) {
     // replace tail data in relogin process if midnight_mode is on
     memcpy(eap_response_md5_challenge + TAIL_DATA_ADDRESS_IN_MD5_CHALLENGE,
-           SWITCH_SERVICE_TAIL_DATA_MD5_CHALLENGE, SWITCH_SERVICE_TAIL_DATA_MD5_CHALLENGE_LENGTH);
+           SWITCH_SERVICE_TAIL_DATA_MD5_CHALLENGE, sizeof eap_response_md5_challenge - TAIL_DATA_ADDRESS_IN_MD5_CHALLENGE);
   }
 
 #if defined(DEBUG)

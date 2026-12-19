@@ -63,6 +63,11 @@ void init_login_config()
   }
   username_length = strlen(username);
   password_length = strlen(password);
+  // computePwd appends a 16-byte challenge to the username in a 40-byte buffer.
+  if (username_length > 24 || password_length >= 40) {
+    fprintf(stderr, "Credentials exceed the supported length\n");
+    exit(EXIT_FAILURE);
+  }
 
   if(network_interface_card_name != NULL)
   {

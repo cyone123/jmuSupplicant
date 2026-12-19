@@ -31,7 +31,6 @@ const static unsigned int EAPOL_START_SERVICE_NAME_ADDR = 0x163;
 const static unsigned int EAP_HEADER_LENGTH = 4;
 const static unsigned int EAP_TYPE_LENGTH = 1;
 const static unsigned int EAP_IDENTITY_PADDING_LENGTH = 28;
-const static unsigned int EAP_IDENTITY_TRAILER_LENGTH = 478;
 const static unsigned int EAP_IDENTITY_RESPONSE_SERVICE_NAME_ADDR = 0x171;
 const static unsigned int EAP_IDENTITY_RESPONSE_IP_ADDR = 0x25;
 const static unsigned int EAP_IDENTITY_RESPONSE_NETMASK_ADDR = 0X29;
@@ -43,7 +42,6 @@ const static unsigned int EAP_ID_ADDRESS_IN_EAP_IDENTITY_REQUEST_FRAME = 0X13;
 const static unsigned int EAP_MD5_VALUE_SIZE_LENGTH = 1;
 const static unsigned int EAP_MD5_VALUE_LENGTH = 16;
 const static unsigned int EAP_MD5_CHALLENGE_PADDING_LENGTH = 11;
-const static unsigned int EAP_MD5_CHALLENGE_TRAILER_LENGTH = 511;
 const static unsigned int SERVICE_NAME_LENGTH = 32;
 
 const static unsigned int EAP_MD5_RESPONSE_IP_ADDR = 0X36;
@@ -60,8 +58,6 @@ const static unsigned int EAP_MD5_VALUE_SIZE_ADDRESS_IN_EAP_MD5_REQUEST_FRAME = 
 const static unsigned int EAPOL_HEARTBEAT_DATA_LENGTH = 27;
 
 // use in midnight mode
-const static unsigned SWITCH_SERVICE_TAIL_DATA_START_LENGTH = 56;
-const static unsigned SWITCH_SERVICE_TAIL_DATA_MD5_CHALLENGE_LENGTH = 66;
 const static unsigned TAIL_DATA_ADDRESS_IN_START = 0x208;
 //const static unsigned TAIL_DATA_ADDRESS_IN_IDENTITY = 0x210;
 const static unsigned TAIL_DATA_ADDRESS_IN_MD5_CHALLENGE = 0x221;
