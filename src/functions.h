@@ -28,10 +28,7 @@ int code_convert(char *from_charset, char *to_charset,
 void print_server_info(const uint8_t *frame, size_t length);
 void print_notification_msg(const uint8_t *frame);
 //extern void showRuijieMsg(const uint8_t *buf, unsigned bufLen);
-int midnight_relogin();
-int relogin_when_receive_failure_frame();
-void HandleSigalrm(int sig, siginfo_t *siginfo, void *context);
-void KeepOnline();
+void prepare_midnight_relogin(void);
 int LockRegister(int fd, int cmd, int type, off_t offset, int whence, off_t len);
 pid_t LockTest(int fd, int type, off_t offset, int whence, off_t len);
 int KillJMUSupplicant(int exit_flag, int fd, int type, off_t offset, int whence, off_t len);

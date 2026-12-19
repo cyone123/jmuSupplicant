@@ -26,310 +26,205 @@ uint8_t eapol_start[524];  // eapol start frame
 uint8_t eap_response_identity[538];
 uint8_t eap_response_md5_challenge[571];
 uint8_t eapol_heartbeat[45];
-pcap_t *descr = NULL;// PCAP packet capture descriptor for the specified interface.
-SEND_FRAME_TYPE current_state;
+#include <poll.h>
+#include <time.h>
+
 unsigned int midnight_mode_change_tail_data = 0;
 extern NIC_STRUCT nic_info;
+extern unsigned int background_running, midnight;
+extern int fd;
 
-//
-//------function----------------------------------------------------------
-// name: 
-//    capture_eap_frames
-// description:
-//    不断监听网络设备。从捕获到的数据包中,筛选出 EAP frame 
-//------------------------------------------------------------------------
-//
-int capture_eap_frames()
+enum { AUTH_TIMEOUT = 10, HEARTBEAT_INTERVAL = 20, MAX_RETRY_DELAY = 180 };
+
+static time_t now_seconds(void)
 {
-  char pcap_errbuf[PCAP_ERRBUF_SIZE];
-  //pcap_t *descr;
-  const uint8_t *frame;
-  struct pcap_pkthdr hdr;  // pcap.h
-  struct ether_header *eptr;  // net/ethernet.h
-  struct bpf_program fp; // hold compiled program
-  bpf_u_int32 netmask = nic_info.netmask.s_addr;  // the netmask of our sniffing device
-  char filter_exp[256];  // pcap_compile() filter parameter
-  // 作为参数传递给 pcap_compile() 函数，指定从捕获到的数据包中筛选 EAP Frame 
-  const char filter_exp_format[] = "ether[12:2]=0x888e and ether dst %02X:%02X:%02X:%02X:%02X:%02X"; 
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return ts.tv_sec;
+}
 
-  // Open a PCAP packet capture descriptor for the specified interface.
-  descr = pcap_open_live(nic_info.nic_name, SNAP_LENGTH, 0, -1,  pcap_errbuf);
-  if(descr == NULL) {
-    fprintf(stderr, "%s", pcap_errbuf);
-
+static int configure_capture(pcap_t *pcap)
+{
+  char filter[128], error[PCAP_ERRBUF_SIZE];
+  struct bpf_program program;
+  const uint8_t *mac = nic_info.nic_MAC;
+  snprintf(filter, sizeof filter,
+           "ether proto 0x888e and ether dst %02x:%02x:%02x:%02x:%02x:%02x",
+           mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+  if (pcap_compile(pcap, &program, filter, 1, nic_info.netmask.s_addr) < 0)
     return -1;
-  }
-
-  // compile the program, filter frames which contains ethernet interface MAC address
-  snprintf(filter_exp, sizeof(filter_exp),filter_exp_format,
-           nic_info.nic_MAC[0], nic_info.nic_MAC[1], nic_info.nic_MAC[2],
-           nic_info.nic_MAC[3], nic_info.nic_MAC[4], nic_info.nic_MAC[5]); // FILTER_STR ether[12:2] = 0x888e and ether dst "ether interface MAC"
-
-#if defined(DEBUG)
-  printf("filter_exp_format is : %s\n", filter_exp_format);
-  printf("filter_exp is : %s\n", filter_exp);
-#endif
-
-  if(pcap_compile(descr, &fp, filter_exp, 0, netmask) == -1) {
-    fprintf(stderr, "Couldn't parse filter %s: %s\n", filter_exp, pcap_geterr(descr));
-
-    return -1;
-  }
-  if(pcap_setfilter(descr, &fp) == -1) {
-    fprintf(stderr, "Couldn't install filter %s: %s\n", filter_exp, pcap_geterr(descr));
-
-    return -1;
-  }
-
-  // stratring sniff eap frames
-  // 根据捕获到的服务器发送的不同类型的 Request EAP Frame,回应对应的 EAP frame 用以认证
-  pcap_loop(descr, -1, determine_eap_frame_type_then_response_eap_frame, NULL);
-
-  // CLose the PCAP descriptor
-  pcap_close(descr);
-
-  return 0;
+  int result = pcap_setfilter(pcap, &program);
+  pcap_freecode(&program);
+  if (result < 0) return -1;
+  return pcap_setnonblock(pcap, 1, error);
 }
 
-//
-//------function----------------------------------------------------------
-// name: 
-//    determine_eap_frame_type_then_response_eap_frame
-// description:
-//    提取 Request EAP frame 中的 EAP TYPE 数据, 以确定此 EAP frame type
-//          
-//------------------------------------------------------------------------
-//
-static void determine_eap_frame_type_then_response_eap_frame(u_char *args, const struct pcap_pkthdr* header, const uint8_t *frame)
+static int send_eap_frame(pcap_t *pcap, SEND_FRAME_TYPE type, const uint8_t *frame)
 {
-
-  size_t length = header->caplen;
-  if (length < 22 || frame[15] != 0) return;
-  switch (frame[18]) {
-  case 1:
-    if (length < 23) return;
-    if (frame[22] == 1)
-      type_req_idnty_action(frame);
-    else if (frame[22] == 4 && length >= 40 && frame[23] == 16)
-      type_req_md5_chg_action(frame);
-    break;
-  case 4:
-    print_server_info(frame, length);
-    type_failure_action(frame);
-    break;
-  case 3:
-    if (length < 28 || length < echo_key_offset(frame) + 4) return;
-    print_server_info(frame, length);
-    type_success_action(frame);
-    break;
-  }
-}
-
-static void type_req_idnty_action(const uint8_t *frame)
-{
-  current_state = EAP_REQUEST_IDENTITY;
-  send_eap_frame(EAP_REQUEST_IDENTITY, frame);
-
-  return;
-}
-
-static void type_req_md5_chg_action(const uint8_t *frame)
-{
-  current_state = EAP_REQUEST_MD5_CHALLENGE;
-  send_eap_frame(EAP_REQUEST_MD5_CHALLENGE, frame);
-
-  return;
-}
-
-static void type_failure_action(const uint8_t *frame)
-{
-  fprintf(stderr, "receive failure packet from server\n");
-  current_state = EAP_FAILURE;
-//  print_notification_msg(frame);
-// Logs here
-  openlog(NULL, LOG_PID|LOG_CONS, LOG_USER);
-  syslog(LOG_INFO, "Receive eap failure frame, program terminating...");
-  closelog();
-
-  if(relogin_when_receive_failure_frame() != 0)
-  {
-    fprintf(stdout, "Attemp to relogin after program received failure frame failed.\n");
-    exit(1);
-  }
-
-
-  return;
-}
-
-static void type_success_action(const uint8_t *frame)
-{
-  extern unsigned int background_running;
-  extern unsigned int midnight;
-  extern int fd;  // lock file descriptor
-
-  current_state = ONLINE;
-//  print_notification_msg(frame);
-  send_eap_frame(EAP_SUCCESS, frame);
-
-  // 如果仅是后台运行,不是midnight模式后台运行的话
-  if(!midnight && background_running) {
-
-    daemon(1, 0); // create child process force the program running on background
-    if(LockRegister(fd, F_SETLKW, F_WRLCK, 0, SEEK_SET, 0) == -1) {
-      fprintf(stderr, "Lock file failed\n");
-      exit(EXIT_FAILURE);
-    } else {
-      fprintf(stdout, "Lock file success\n");
-    }
-
-//    pcap_breakloop(descr);  
-  }
-
-  // midnight 模式, 重新登录保持长时间不断线
-  if(midnight == 1)
-  {
-    midnight_relogin();
-  
-  }else pcap_breakloop(descr); // exit pcap capture process 
-
-  return;
-}
-
-//------function----------------------------------------------------------
-// name: 
-//    send_eap_frame
-// description:
-//    发送与之对应的 RESPONSE EAP frame (EAPOL-START frame 不算) 给服务器
-//    进行后续的认证
-//------------------------------------------------------------------------
-int send_eap_frame(SEND_FRAME_TYPE type, const uint8_t *frame)
-{
-  uint8_t *send_eap_frame_data;
-//  const struct pcap_pkthdr* header;
-  unsigned int send_eap_frame_data_length;
-//  const struct ether_header *ethernet_header;
-//  uint8_t *eap_md5_value_size = NULL;
-//  uint8_t eap_request_md5_value[EAP_MD5_VALUE_LENGTH]; // 该hex数组从服务器发送的 request-md5-challenge frame 中提取
-//  uint8_t eap_id = 0x01; // default 0x01, 详见 RFC 3748
-  extern unsigned int midnight;
-
-  switch(type) {
+  uint8_t *data;
+  int length;
+  switch (type) {
   case EAPOL_START:
-//    ethernet_header = (struct ether_header*)(frame); // extract ethernet header values
-    construct_eapol_start_frame(frame);
-    send_eap_frame_data = eapol_start;
-    send_eap_frame_data_length = 524;
-
-    fprintf(stdout, "sending eapol start frame\n");
+    construct_eapol_start_frame(NULL);
+    data = eapol_start;
+    length = sizeof eapol_start;
     break;
-
   case EAP_REQUEST_IDENTITY:
- //   ethernet_header = (struct ether_header*)(frame);  // extract ethernet header values
-    
-//    eap_id = frame[EAP_ID_ADDRESS];
     construct_eap_response_identity_frame(frame);
-    send_eap_frame_data = eap_response_identity;
-    send_eap_frame_data_length = 538;
-
-    fprintf(stdout, "sending eap_response_identity frame\n");
+    data = eap_response_identity;
+    length = sizeof eap_response_identity;
     break;
-
   case EAP_REQUEST_MD5_CHALLENGE:
-//    ethernet_header = (struct ether_header*)(frame); // extract ethernet header values
-    
-    // copy eap md5 value from request md5-challenge-frame sent by server
-//    strncpy(eap_request_md5_value, frame+24, EAP_MD5_VALUE_LENGTH);
-//    eap_md5_value_size = (uint8_t*)malloc(1 * sizeof(uint8_t));
-//    memcpy(eap_md5_value_size, (frame + 0x17), 1);
-//    construct_eap_response_md5_challenge_frame(ethernet_header->ether_shost, eap_request_md5_value, eap_md5_value_size, frame);
     construct_eap_response_md5_challenge_frame(frame);
-    send_eap_frame_data = eap_response_md5_challenge;
-    send_eap_frame_data_length = 571;
-
-    fprintf(stdout, "sending eap_md5_challenge frame\n");
+    data = eap_response_md5_challenge;
+    length = sizeof eap_response_md5_challenge;
     break;
-
   case EAP_SUCCESS:
-    // midnight_relogin() fucion not use anymore
-    //if(midnight)
-    //  midnight_relogin();
-
-//    ethernet_header = (struct ether_header*)(frame); // extract ethernet header values
-//    construct_eapol_heartbeat_frame(ethernet_header->ether_shost, frame);
     construct_eapol_heartbeat_frame(frame);
-    send_eap_frame_data = eapol_heartbeat;
-    send_eap_frame_data_length = 45;
-
-    fprintf(stdout, "login success !\n");
+    data = eapol_heartbeat;
+    length = sizeof eapol_heartbeat;
     break;
-
   case ONLINE:
     fillEchoPacket(eapol_heartbeat);
-    send_eap_frame_data = eapol_heartbeat;
-    send_eap_frame_data_length = 45;
-
+    data = eapol_heartbeat;
+    length = sizeof eapol_heartbeat;
     break;
-
   default:
-    fprintf(stdout, "wrong send frame type.%02x\n", type);
-    exit(EXIT_FAILURE);
-  }
-
-  // open a pcap packet capture descriptor for the specified interface.
-  char pcap_errbuf[PCAP_ERRBUF_SIZE];
-  pcap_t* descr = pcap_open_live(nic_info.nic_name, SNAP_LENGTH, 0, 1000,  pcap_errbuf);
-  if(descr == NULL) {
-    fprintf(stderr, "%s", pcap_errbuf);
-  }
-  if(!descr) {
-    fprintf(stdout, "can't live ethernet interface\n");
-
     return -1;
   }
 
-  // write the ethernet frame to the interface.
-  if(pcap_inject(descr, send_eap_frame_data, send_eap_frame_data_length) == -1)
-  {
-    fprintf(stderr, "error occur when seding %d frame: %s\n", type, pcap_geterr(descr));
-    pcap_perror(descr, 0);
-    pcap_close(descr);
-//    free(eap_md5_value_size);
-
+  int sent = pcap_inject(pcap, data, length);
+  if (data != eapol_heartbeat) memset(data, 0, length);
+  if (sent != length) {
+    syslog(LOG_WARNING, "send failed (stage=%d, bytes=%d/%d): %s",
+           type, sent, length, pcap_geterr(pcap));
     return -1;
   }
-
-  // clean sent frames
-  switch(type) {
-  case EAPOL_START:
-    memset(eapol_start, 0, sizeof(eapol_start));
-    break;
-
-  case EAP_REQUEST_IDENTITY:
-    memset(eap_response_identity, 0, sizeof(eap_response_identity));
-    break;
-
-  case EAP_REQUEST_MD5_CHALLENGE:
-    memset(eap_response_md5_challenge, 0, sizeof(eap_response_md5_challenge));
-//    free(eap_md5_value_size);
-    break;
-
-  case EAP_SUCCESS:
-    break;
-
-  case ONLINE:
-    break;
-
-  dafault:
-    fprintf(stderr, "wrong frame type to be cleaned !\n");
-    exit(EXIT_FAILURE);
-  }
-  send_eap_frame_data = NULL;
-
-  // close the pcap descriptor
-  pcap_close(descr);
-
   return 0;
 }
 
+struct session {
+  SEND_FRAME_TYPE state;
+  time_t deadline;
+  int established;
+  int retry_delay;
+};
 
+static int handle_frame(struct session *s, pcap_t *pcap, const uint8_t *frame, size_t length)
+{
+  if (length < 22 || frame[15] != 0) return 0;
+  switch (frame[18]) {
+  case 1:
+    if (length < 23) return 0;
+    if (frame[22] == 1)
+      s->state = EAP_REQUEST_IDENTITY;
+    else if (frame[22] == 4 && length >= 40 && frame[23] == 16)
+      s->state = EAP_REQUEST_MD5_CHALLENGE;
+    else
+      return 0;
+    s->deadline = now_seconds() + AUTH_TIMEOUT;
+    return send_eap_frame(pcap, s->state, frame);
+  case 4:
+    print_server_info(frame, length);
+    syslog(LOG_WARNING, "EAP Failure (stage=%d)", s->state);
+    return -1;
+  case 3:
+    if (s->state == ONLINE || length < 28 || length < echo_key_offset(frame) + 4)
+      return 0;
+    print_server_info(frame, length);
+    if (send_eap_frame(pcap, EAP_SUCCESS, frame) < 0) return -1;
+    if (midnight) {
+      prepare_midnight_relogin();
+      return 1;
+    }
+    if (!s->established && background_running) {
+      if (daemon(1, 0) < 0 || LockRegister(fd, F_SETLK, F_WRLCK, 0, SEEK_SET, 0) < 0) {
+        syslog(LOG_ERR, "daemon or lock failed: %m");
+        exit(EXIT_FAILURE);
+      }
+    }
+    s->established = 1;
+    s->retry_delay = 10;
+    s->state = ONLINE;
+    s->deadline = now_seconds() + HEARTBEAT_INTERVAL;
+    syslog(LOG_INFO, "login success on %s", nic_info.nic_name);
+  }
+  return 0;
+}
 
+// Keep receiving requests while online. Drain libpcap's buffered frames before polling.
+static int run_session(struct session *s, pcap_t *pcap)
+{
+  struct pollfd input = { .fd = pcap_get_selectable_fd(pcap), .events = POLLIN };
+  s->state = EAPOL_START;
+  s->deadline = now_seconds() + AUTH_TIMEOUT;
+  if (send_eap_frame(pcap, EAPOL_START, NULL) < 0) return -1;
+
+  for (;;) {
+    time_t now = now_seconds();
+    if (now >= s->deadline) {
+      if (s->state != ONLINE) {
+        syslog(LOG_WARNING, "authentication timeout (stage=%d)", s->state);
+        return -1;
+      }
+      if (send_eap_frame(pcap, ONLINE, NULL) < 0) return -1;
+      s->deadline = now + HEARTBEAT_INTERVAL;
+    }
+
+    struct pcap_pkthdr *header;
+    const uint8_t *frame;
+    int rc = pcap_next_ex(pcap, &header, &frame);
+    if (rc < 0) {
+      syslog(LOG_WARNING, "capture failed: %s", pcap_geterr(pcap));
+      return -1;
+    }
+    if (rc > 0) {
+      rc = handle_frame(s, pcap, frame, header->caplen);
+      if (rc != 0) return rc;
+    } else {
+      rc = poll(&input, 1, 1000);
+      if (rc < 0 && errno == EINTR) continue;
+      if (rc < 0 || (input.revents & (POLLERR | POLLHUP | POLLNVAL))) {
+        syslog(LOG_WARNING, "capture interface unavailable");
+        return -1;
+      }
+    }
+  }
+}
+
+int capture_eap_frames(void)
+{
+  struct session s = { .retry_delay = 10 };
+  unsigned attempts = 0;
+  for (;;) {
+    char error[PCAP_ERRBUF_SIZE];
+    int result = -1;
+    if (init_NIC_address(&nic_info) < 0) {
+      syslog(LOG_WARNING, "cannot refresh interface %s", nic_info.nic_name);
+    } else {
+      pcap_t *pcap = pcap_open_live(nic_info.nic_name, SNAP_LENGTH, 0, 100, error);
+      if (!pcap) {
+        syslog(LOG_WARNING, "open capture failed: %s", error);
+      } else {
+        if (configure_capture(pcap) < 0)
+          syslog(LOG_WARNING, "capture setup failed: %s", pcap_geterr(pcap));
+        else
+          result = run_session(&s, pcap);
+        pcap_close(pcap);
+      }
+    }
+    if (result == 1) {
+      sleep(5);
+      continue;
+    }
+    // Bound initial login attempts, but keep recovering an established session.
+    if (!s.established && ++attempts >= 6) {
+      syslog(LOG_ERR, "initial login failed after %u attempts", attempts);
+      return EXIT_FAILURE;
+    }
+    syslog(LOG_NOTICE, "retry authentication in %d seconds", s.retry_delay);
+    sleep(s.retry_delay);
+    s.retry_delay *= 2;
+    if (s.retry_delay > MAX_RETRY_DELAY) s.retry_delay = MAX_RETRY_DELAY;
+  }
+}

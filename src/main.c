@@ -17,11 +17,7 @@
 //    2、检测是否后台已经有 jmuSupplicant 的实例正在运行
 //    3、初始化认证登录信息,用户名,密码,服务名等
 //    4、初始化网络设备,选择设备名,提取设备ip地址,netmask地址,MAC地址等信息
-//    5、配置 signal handler,为定时发送心跳包保持在线做准备
-//    6、初始化完毕,开始认证。发送 EAPOL START frame 给服务器请求认证登录,
-//       此为认证过程中第一个步骤
-//    7、捕获服务器返回的 Request EAP frames,用以执行后续认证操作。
-//
+//    5、持续处理认证、心跳和掉线恢复。
 //=========================================================================
 //
 
@@ -119,7 +115,7 @@ static void InitArguments(int *argc, char ***argv)
 
     /* getopt_long stores the option index here. */
     int option_index = 0;
-    c = getopt_long ((*argc), (*argv), "u:s:p:g:d:hbkmni",
+    c = getopt_long ((*argc), (*argv), "u:s:p:g:d:hbkmni:",
                      long_options, &option_index);
     if (c == -1)
       break;
@@ -185,11 +181,10 @@ int main(int argc, char **argv)
   pid_t pid;  // running process pid
   extern unsigned int exit_flag; // 程序退出参数
   extern unsigned int multiple_running; // 允许程序多个process同时运行
-  struct sigaction sa; // examine and change a signal action
 
   // O_CREAT, if the specified file does not exist, it will be created by open()
   // O_RDWR, access modes, read and write
-  fd = open(LOCK_FILE_PATH, O_CREAT | O_RDWR);
+  fd = open(LOCK_FILE_PATH, O_CREAT | O_RDWR, 0600);
   if (fd == -1) {
     fprintf(stderr, "Can't open or create the lock file\n");
     exit(EXIT_FAILURE);
@@ -209,30 +204,6 @@ int main(int argc, char **argv)
   // 初始化网络设备,选择网卡,提取网卡ip地址,netmask地址,MAC地址等信息
   init_device();
 
-  // 配置 signal handler,为定时发送心跳包保持在线做准备
-  memset(&sa, 0, sizeof(sa));
-  sa.sa_handler = &HandleSigalrm;
-  sigfillset(&sa.sa_mask);
-  if(sigaction(SIGALRM, &sa, NULL) == -1) {
-    fprintf(stderr, "Error: cannot handle SIGALRM.");
-  }
-  
-  alarm(10);
-  // 初始化完毕,开始认证。发送 EAP-START frame 给服务器请求认证登录,
-  // 此为认证过程中第一个步骤
-  send_eap_frame(EAPOL_START, NULL);
-  
-  // 捕获服务器返回的 EAP frames,用以执行后续认证操作。
-  capture_eap_frames();
-    printf("\n\nmodified by Chuancey, thanks to the original author for the source code,\n"
-           "欢迎加入常熟理工校园网交流群：789745005 \n"
-           "\t\t\t\t\t\t\t\t2019.09.29\n");
-  // 保持在线
-  while(1)
-  {
-    sleep(20);
-    KeepOnline();
-  }
-  return 0;
+  openlog("jmusupplicant", LOG_PID | LOG_PERROR, LOG_USER);
+  return capture_eap_frames();
 }
-

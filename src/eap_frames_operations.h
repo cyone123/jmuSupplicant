@@ -29,13 +29,6 @@ typedef enum {
 const static unsigned SNAP_LENGTH = 2048; // snapshot length
 //const static unsigned EAP_ID_ADDRESS = 0x13; // eap id address in EAP-IDENTITY frame
 
-int capture_eap_frames();
-static void determine_eap_frame_type_then_response_eap_frame(u_char *args, const struct pcap_pkthdr* header, const uint8_t *frame);
-int send_eap_frame(SEND_FRAME_TYPE type, const uint8_t *frame);
-
-static void type_req_idnty_action(const uint8_t *frame);
-static void type_req_md5_chg_action(const uint8_t *frame);
-static void type_failure_action(const uint8_t *frame);
-static void type_success_action(const uint8_t *frame);
+int capture_eap_frames(void);
 
 #endif
