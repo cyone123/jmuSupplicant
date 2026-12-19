@@ -101,17 +101,7 @@ void init_device()
     }
   }else printf("network interface card name:  %s\n", nic_info.nic_name);
 
-//  system(dhcp_script);
-  memset(nic_info.nic_MAC, '\0', sizeof(ETHER_ADDR_LEN * sizeof(uint8_t)));
-  if(init_NIC_address(&nic_info) == -1) { // get network interface card MAC, ip, mask
-    int errnum = errno;
-    fprintf(stderr, "Value of errno: %d\n", errnum);
-    perror("Error printed by perror");
-    fprintf(stderr, "Error get  nic address: %s\n", strerror( errnum ));
-
-    exit(1);
-  }
-
+  // The session loop refreshes addresses on every attempt, including startup.
   PrintInitConfig();
   return;
 }
