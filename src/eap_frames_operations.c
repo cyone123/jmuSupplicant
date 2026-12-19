@@ -21,14 +21,14 @@
 //
 
 #include "eap_frames_operations.h"
+#include "connectivity.h"
+#include <poll.h>
+#include <time.h>
 
 uint8_t eapol_start[524];  // eapol start frame
 uint8_t eap_response_identity[538];
 uint8_t eap_response_md5_challenge[571];
 uint8_t eapol_heartbeat[45];
-#include "connectivity.h"
-#include <poll.h>
-#include <time.h>
 
 unsigned int midnight_mode_change_tail_data = 0;
 extern NIC_STRUCT nic_info;
@@ -36,6 +36,14 @@ extern unsigned int background_running, midnight;
 extern int fd;
 
 enum { AUTH_TIMEOUT = 10, HEARTBEAT_INTERVAL = 20, MAX_RETRY_DELAY = 180 };
+
+static const char *const stage_name[] = {
+  [EAPOL_START] = "start",
+  [EAP_REQUEST_IDENTITY] = "identity",
+  [EAP_REQUEST_MD5_CHALLENGE] = "challenge",
+  [EAP_SUCCESS] = "first heartbeat",
+  [ONLINE] = "online heartbeat"
+};
 
 static time_t now_seconds(void)
 {
@@ -97,8 +105,8 @@ static int send_eap_frame(pcap_t *pcap, SEND_FRAME_TYPE type, const uint8_t *fra
   int sent = pcap_inject(pcap, data, length);
   if (data != eapol_heartbeat) memset(data, 0, length);
   if (sent != length) {
-    syslog(LOG_WARNING, "send failed (stage=%d, bytes=%d/%d): %s",
-           type, sent, length, pcap_geterr(pcap));
+    syslog(LOG_WARNING, "send failed (stage=%s, bytes=%d/%d): %s",
+           stage_name[type], sent, length, pcap_geterr(pcap));
     return -1;
   }
   return 0;
@@ -118,17 +126,19 @@ static int handle_frame(struct session *s, pcap_t *pcap, const uint8_t *frame, s
   switch (frame[18]) {
   case 1:
     if (length < 23) return 0;
+    int was_online = s->state == ONLINE;
     if (frame[22] == 1)
       s->state = EAP_REQUEST_IDENTITY;
     else if (frame[22] == 4 && length >= 40 && frame[23] == 16)
       s->state = EAP_REQUEST_MD5_CHALLENGE;
     else
       return 0;
+    if (was_online) syslog(LOG_NOTICE, "server requested reauthentication");
     s->deadline = now_seconds() + AUTH_TIMEOUT;
     return send_eap_frame(pcap, s->state, frame);
   case 4:
     print_server_info(frame, length);
-    syslog(LOG_WARNING, "EAP Failure (stage=%d)", s->state);
+    syslog(LOG_WARNING, "EAP Failure (stage=%s)", stage_name[s->state]);
     return -1;
   case 3:
     if (s->state == ONLINE || length < 28 || length < echo_key_offset(frame) + 4)
@@ -145,12 +155,13 @@ static int handle_frame(struct session *s, pcap_t *pcap, const uint8_t *frame, s
         exit(EXIT_FAILURE);
       }
     }
+    syslog(LOG_INFO, "%s on %s", s->established ? "reauthentication success" : "login success",
+           nic_info.nic_name);
     s->established = 1;
     s->retry_delay = 10;
     s->state = ONLINE;
     reset_probe(&s->probe, now_seconds());
     s->deadline = now_seconds() + HEARTBEAT_INTERVAL;
-    syslog(LOG_INFO, "login success on %s", nic_info.nic_name);
   }
   return 0;
 }
@@ -167,7 +178,7 @@ static int run_session(struct session *s, pcap_t *pcap)
     time_t now = now_seconds();
     if (now >= s->deadline) {
       if (s->state != ONLINE) {
-        syslog(LOG_WARNING, "authentication timeout (stage=%d)", s->state);
+        syslog(LOG_WARNING, "authentication timeout (stage=%s)", stage_name[s->state]);
         return -1;
       }
       if (send_eap_frame(pcap, ONLINE, NULL) < 0) return -1;
