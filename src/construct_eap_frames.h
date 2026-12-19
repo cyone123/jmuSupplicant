@@ -22,7 +22,6 @@ const static unsigned int EAPOL_VERSION_LENGTH = 1;
 const static unsigned int EAPOL_TYPE_LENGTH = 1;
 const static unsigned int EAPOL_FRAME_LENGTH = 2;
 const static unsigned int ETHERNET_PADDING_LENGTH = 42;
-const static unsigned int ETHERNET_TRAILER_LENGTH = 507;
 
 const static unsigned int EAPOL_START_IP_ADDR = 0X17;
 const static unsigned int EAPOL_START_NETMASK_ADDR = 0X1B;

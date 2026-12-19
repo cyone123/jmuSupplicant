@@ -218,7 +218,7 @@ void construct_eapol_start_frame(const uint8_t *frame)
          (uint8_t *)&net_order_gateway, sizeof(uint32_t));
 // Filling ethernet trailer
   memcpy(eapol_start + ETHERNET_TRAILER_ADDR,
-         ethernet_trailer, ETHERNET_TRAILER_LENGTH);
+         ethernet_trailer, sizeof ethernet_trailer);
 // Filling service name
   memcpy(eapol_start + EAPOL_START_SERVICE_NAME_ADDR,
          service_name, SERVICE_NAME_LENGTH);
