@@ -82,6 +82,7 @@ int main(void)
   password = "test";
   init_login_config();
   background_running = 1;
+  probe_enabled = 0;
   struct session s = { .retry_delay = 80 };
   replay(&s, "T", 0, 1, 10);
   replay(&s, "I", 0, 2, 10);

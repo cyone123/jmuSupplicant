@@ -23,6 +23,7 @@
 
 #include <stdio.h>
 #include <getopt.h>
+#include "connectivity.h"
 
 #include "functions.h"
 #include "init.h"
@@ -53,6 +54,7 @@ static void ShowUsage()
           "\t--ip                  指定 ip 地址 \n\n"
           "\t--mask                指定 Netmask(子网遮罩) 地址。 \n\n"
           "\t--interface_card      指定 网卡名称，则程序中不再要求用户手动选择网卡\n\n" 
+          "\t--no-probe            关闭外网连通性检测，保留 EAP 掉线重连。\n\n"
           "\t-n                    开启 midnight 模式,断网后使用。\n\n"
 
           "\t-b, --background      认证成功后,jmuSupplicant进入 dameon 模式,后台运行。\n\n"
@@ -98,6 +100,7 @@ static void InitArguments(int *argc, char ***argv)
   
   // Option struct for progrm run arguments
   static struct option long_options[] = {
+    {"no-probe", no_argument, &probe_enabled, 0},
     {"help",        no_argument,        0,              'h'},
     {"background",  no_argument,        &background_running,    1},
     {"username",    required_argument,  0,              'u'},

@@ -26,6 +26,7 @@ uint8_t eapol_start[524];  // eapol start frame
 uint8_t eap_response_identity[538];
 uint8_t eap_response_md5_challenge[571];
 uint8_t eapol_heartbeat[45];
+#include "connectivity.h"
 #include <poll.h>
 #include <time.h>
 
@@ -108,6 +109,7 @@ struct session {
   time_t deadline;
   int established;
   int retry_delay;
+  struct connectivity probe;
 };
 
 static int handle_frame(struct session *s, pcap_t *pcap, const uint8_t *frame, size_t length)
@@ -146,6 +148,7 @@ static int handle_frame(struct session *s, pcap_t *pcap, const uint8_t *frame, s
     s->established = 1;
     s->retry_delay = 10;
     s->state = ONLINE;
+    reset_probe(&s->probe, now_seconds());
     s->deadline = now_seconds() + HEARTBEAT_INTERVAL;
     syslog(LOG_INFO, "login success on %s", nic_info.nic_name);
   }
@@ -170,6 +173,9 @@ static int run_session(struct session *s, pcap_t *pcap)
       if (send_eap_frame(pcap, ONLINE, NULL) < 0) return -1;
       s->deadline = now + HEARTBEAT_INTERVAL;
     }
+
+    if (s->state == ONLINE && check_connectivity(&s->probe, nic_info.nic_name, now) < 0)
+      return -1;
 
     struct pcap_pkthdr *header;
     const uint8_t *frame;
@@ -210,6 +216,7 @@ int capture_eap_frames(void)
           syslog(LOG_WARNING, "capture setup failed: %s", pcap_geterr(pcap));
         else
           result = run_session(&s, pcap);
+        reset_probe(&s.probe, now_seconds());
         pcap_close(pcap);
       }
     }
