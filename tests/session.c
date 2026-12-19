@@ -25,6 +25,10 @@ static int fake_poll(struct pollfd *fds, nfds_t count, int timeout)
 
 static int inject(pcap_t *p, const void *data, size_t length)
 {
+  if (length == 571) {
+    static const uint8_t expected[] = {27, 234, 77, 249, 180, 1, 58, 62, 252, 51, 61, 130, 29, 20, 120, 122};
+    assert(!memcmp((const uint8_t *)data + 24, expected, sizeof expected));
+  }
   assert(length == 524 || length == 538 || length == 571 || length == 45);
   return ++sends == fail_at ? -1 : (int)length;
 }
@@ -40,7 +44,9 @@ static int receive(pcap_t *p, struct pcap_pkthdr **header, const uint8_t **data)
   *header = &h;
   switch (*events++) {
   case 'I': frame[18] = 1; frame[22] = 1; break;
-  case 'M': frame[18] = 1; frame[22] = 4; frame[23] = 16; break;
+  case 'M': frame[18] = 1; frame[22] = 4; frame[23] = 16;
+    for (int i = 0; i < 16; ++i) frame[24 + i] = i;
+    break;
   case 'S': frame[18] = 3; break;
   case 'T': frame[18] = 3; h.caplen = 22; break;
   case 'F': frame[18] = 4; h.caplen = 22; break;

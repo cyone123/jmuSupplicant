@@ -16,13 +16,7 @@
 
 
 
-static char* get_md5_digest(const char *str, size_t length);
-uint8_t
-*calculate_the_eap_md5_value_in_response_md5_challenge_frame(
-  const uint8_t id,
-  const uint8_t *eap_request_md5_chag_value,
-  unsigned int eap_md5_value_size
-);
+void calculate_eap_response(uint8_t id, const uint8_t challenge[16], uint8_t result[16]);
 int code_convert(char *from_charset, char *to_charset,
              char *inbuf, size_t inlen, char *outbuf, size_t outlen);
 void print_server_info(const uint8_t *frame, size_t length);

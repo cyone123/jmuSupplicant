@@ -596,15 +596,9 @@ void construct_eap_response_md5_challenge_frame(const uint8_t *frame)
 
   ethernet_header = (struct ether_header*)(frame); // extract ethernet header values
   dst_MAC = ethernet_header->ether_shost;
-  strncpy(eap_request_md5_value, frame+24, EAP_MD5_VALUE_LENGTH);
-  memcpy(eap_md5_value_size, (frame + 0x17), 1);
-  
-  memcpy(eap_response_md5_value,
-         calculate_the_eap_md5_value_in_response_md5_challenge_frame( frame[EAP_ID_ADDRESS_IN_EAP_MD5_REQUEST_FRAME],
-             eap_request_md5_value,
-             frame[EAP_MD5_VALUE_SIZE_ADDRESS_IN_EAP_MD5_REQUEST_FRAME] ),
-         EAP_MD5_VALUE_LENGTH);
-
+  memcpy(eap_request_md5_value, frame + 24, EAP_MD5_VALUE_LENGTH);
+  memcpy(eap_md5_value_size, frame + 0x17, 1);
+  calculate_eap_response(eap_id, eap_request_md5_value, eap_response_md5_value);
 
 // Filling ethernet header
   construct_ethernet_frame_header(eap_response_md5_challenge, nic_info.nic_MAC,

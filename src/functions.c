@@ -27,65 +27,17 @@
 #include <sys/types.h>
 
 
-static char* get_md5_digest(const char *str, size_t length)
-{
-  static md5_byte_t digest[16];
-
-  md5_state_t state;
-  md5_init(&state);
-  md5_init(&state);
-  md5_append(&state, (const md5_byte_t *)str, length);
-  md5_finish(&state, digest);
-
-  return (char*)digest;
-}
-
-uint8_t
-*calculate_the_eap_md5_value_in_response_md5_challenge_frame(
-  const uint8_t id, const uint8_t *eap_request_md5_chag_value, unsigned int eap_md5_value_size)
+void calculate_eap_response(uint8_t id, const uint8_t challenge[16], uint8_t result[16])
 {
   extern char *password;
   extern unsigned int password_length;
-  uint8_t *uint8_type_calculation_result;
-  char *md5_algo_input_array, *calculation_result;
-  unsigned int i = 0;
-  unsigned int md5_algo_input_array_length = sizeof(id) + password_length + eap_md5_value_size;
-
-  md5_algo_input_array = (char *)malloc(md5_algo_input_array_length * sizeof(char));
-  calculation_result = (char*)malloc(eap_md5_value_size * sizeof(char));
-  uint8_type_calculation_result = (uint8_t *)malloc(
-                                    eap_md5_value_size * sizeof(uint8_t));
-  memset(md5_algo_input_array, 0, md5_algo_input_array_length);
-  memset(calculation_result, 0, eap_md5_value_size);
-  memset(uint8_type_calculation_result, 0, eap_md5_value_size);
-
-  memcpy(md5_algo_input_array, &id, sizeof(id)); // cp id to input array
-  memcpy((md5_algo_input_array + sizeof(id)), password, password_length); // cp password to input array
-  memcpy(md5_algo_input_array + sizeof(id) + password_length,
-         eap_request_md5_chag_value, eap_md5_value_size); // cp eap_request_md5_chag_value to input array
-
-  // use the funciton get_md5_digest to calculate the EAP-MD5 Value in eap_response_md5_chag frame
-  memcpy(calculation_result, get_md5_digest(md5_algo_input_array,
-         md5_algo_input_array_length), eap_md5_value_size);
-
-  // transfer the char* type result to uint8_t* type
-  memcpy(uint8_type_calculation_result, calculation_result, eap_md5_value_size);
-
-#if defined(DEBUG)
-  fprintf(stdout, "md5 result == ");
-  for(i = 0; i < eap_md5_value_size; i++) {
-    fprintf(stdout, "%02X ", uint8_type_calculation_result[i]);
-
-  }
-#endif
-
-  free(md5_algo_input_array);
-  free(calculation_result);
-
-  return uint8_type_calculation_result;
+  md5_state_t state;
+  md5_init(&state);
+  md5_append(&state, &id, 1);
+  md5_append(&state, (const md5_byte_t *)password, password_length);
+  md5_append(&state, challenge, 16);
+  md5_finish(&state, result);
 }
-
-
 
 //------function----------------------------------------------------------
 // name: 
