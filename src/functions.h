@@ -25,7 +25,7 @@ uint8_t
 );
 int code_convert(char *from_charset, char *to_charset,
              char *inbuf, size_t inlen, char *outbuf, size_t outlen);
-void print_server_info (const uint8_t *frame);
+void print_server_info(const uint8_t *frame, size_t length);
 void print_notification_msg(const uint8_t *frame);
 //extern void showRuijieMsg(const uint8_t *buf, unsigned bufLen);
 int midnight_relogin();

@@ -12,7 +12,7 @@
 #include "construct_eap_frames.h"
 #include "functions.h"
 
-#define DEBUG 1
+#include "mentohust_encryption/mento_myfun.h"
 
 typedef enum {
   EAPOL_START = 0,
@@ -37,6 +37,5 @@ static void type_req_idnty_action(const uint8_t *frame);
 static void type_req_md5_chg_action(const uint8_t *frame);
 static void type_failure_action(const uint8_t *frame);
 static void type_success_action(const uint8_t *frame);
-static void type_error_action();
 
 #endif

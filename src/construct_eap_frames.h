@@ -1,7 +1,6 @@
 #ifndef CONSTRUCT_FRAMES_
 #define CONSTRUCT_FRAMES_
 
-#define DEBUG 1
 
 #include <malloc.h>
 #include <string.h>

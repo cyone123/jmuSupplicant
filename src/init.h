@@ -27,7 +27,6 @@
 #define NIC_MAXHOST 1025
 #define NIC_SIZE  16 // the name of network interface card  max size
 
-#define DEBUG 1
 
 typedef struct nic_struct {
   char nic_name[NIC_SIZE]; // network interface card name

@@ -103,32 +103,26 @@ int capture_eap_frames()
 static void determine_eap_frame_type_then_response_eap_frame(u_char *args, const struct pcap_pkthdr* header, const uint8_t *frame)
 {
 
-#if defined(DEBUG)
-  printf("EAP TYPE KEY VALUE is: %02x %02x\n", frame[22], frame[18]);
-#endif
-
-  // type request identity
-  if(frame[22] == 0x01 && frame[18] == 0x01) {
-    type_req_idnty_action(frame);
-
-    // type request md5 challenge
-  } else if(frame[22] == 0x04 && frame[18] == 0x01) {
-    type_req_md5_chg_action(frame);
-
-    // type eap failure
-  } else if(frame[18] == 0x04) {
+  size_t length = header->caplen;
+  if (length < 22 || frame[15] != 0) return;
+  switch (frame[18]) {
+  case 1:
+    if (length < 23) return;
+    if (frame[22] == 1)
+      type_req_idnty_action(frame);
+    else if (frame[22] == 4 && length >= 40 && frame[23] == 16)
+      type_req_md5_chg_action(frame);
+    break;
+  case 4:
+    print_server_info(frame, length);
     type_failure_action(frame);
-
-    // type eap success
-  } else if(frame[18] == 0x03) {
-//    type_success_action(frame);
+    break;
+  case 3:
+    if (length < 28 || length < echo_key_offset(frame) + 4) return;
+    print_server_info(frame, length);
     type_success_action(frame);
-  
-  } else {
-    type_error_action();
+    break;
   }
-
-  return;
 }
 
 static void type_req_idnty_action(const uint8_t *frame)
@@ -151,7 +145,6 @@ static void type_failure_action(const uint8_t *frame)
 {
   fprintf(stderr, "receive failure packet from server\n");
   current_state = EAP_FAILURE;
-  print_server_info(frame);
 //  print_notification_msg(frame);
 // Logs here
   openlog(NULL, LOG_PID|LOG_CONS, LOG_USER);
@@ -175,7 +168,6 @@ static void type_success_action(const uint8_t *frame)
   extern int fd;  // lock file descriptor
 
   current_state = ONLINE;
-  print_server_info(frame);
 //  print_notification_msg(frame);
   send_eap_frame(EAP_SUCCESS, frame);
 
@@ -202,16 +194,6 @@ static void type_success_action(const uint8_t *frame)
 
   return;
 }
-
-static void type_error_action()
-{
-  current_state = ERROR;
-  fprintf(stderr, "Error eap type\n");
-
-  exit(1);
-}
-
-
 
 //------function----------------------------------------------------------
 // name: 

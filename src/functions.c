@@ -118,7 +118,7 @@ static char *gbk2utf(char *gbksrc, size_t gbklen)	/* GBK转UTF－8 */
          所以这样申请是足够的了，要记得释放 */
     str_normalize_init();
 
-    size_t utf8len = gbklen * 3 + 1;
+    unsigned int utf8len = gbklen * 3 + 1;
     char *utf8dst = (char *)malloc(utf8len);
 
     memset(utf8dst,0,utf8len);
@@ -136,48 +136,28 @@ static char *gbk2utf(char *gbksrc, size_t gbklen)	/* GBK转UTF－8 */
     return utf8dst;
 }
 
-void print_server_info(const uint8_t *frame)
+static void print_message(const char *label, const uint8_t *data, size_t length)
 {
-  char            *msg_buf;
-  char            *msg;
-  uint16_t        msg_length;
-  uint16_t        empty_length;
-  uint16_t        account_info_offset;
+  if (!length) return;
+  char *message = gbk2utf((char *)data, length);
+  if (*message) printf(">>%s: %s\n", label, message);
+  free(message);
+}
 
-  msg_length = ntohs(*(uint16_t*)(frame + 0x1a));
-  empty_length = ntohs(*(uint16_t*)(frame + 0x1c + msg_length + 0x04));
-  account_info_offset = 0x1c + msg_length + 0x06 + empty_length + 0x12 + 0x09;
+void print_server_info(const uint8_t *frame, size_t length)
+{
+  if (length < 28) return;
+  size_t message = frame[26] * 256u + frame[27];
+  if (28 + message > length) return;
+  print_message("Ruijie 通知", frame + 28, message);
 
-  // success和failure报文系统信息的固定位置
-  if (msg_length) {
-    msg = (char*)(frame + 0x1c);
-    /*code_convert ("gb2312", "utf-8",
-                  msg, msg_length,
-                  msg_buf, 1024);*/
-    msg_buf=gbk2utf(msg,msg_length);
-    if(strlen(msg_buf) > 0) {
-        fprintf (stdout, ">>Ruijie 通知: %s\n", msg_buf);
-        free(msg_buf);  //打印完就要释放
-    }
-
-  }
-
-  // success报文关于用户账户信息 
-  msg_length = *(uint8_t*)(frame + account_info_offset + 0x07);
-  if (msg_length) {
-    msg = (char*)(frame + account_info_offset + 0x08);
-    /*code_convert ("gb2312", "utf-8",
-                  msg, msg_length,
-                  msg_buf, 1024);*/
-    msg_buf=gbk2utf(msg,msg_length);
-    if(strlen(msg_buf) > 0) {
-        fprintf (stdout, ">>账户信息: %s\n", msg_buf);
-        free(msg_buf);
-    }
-
-  }
-
-  return;
+  size_t padding = 32 + message;
+  if (padding + 2 > length) return;
+  size_t account = padding + 2 + frame[padding] * 256u + frame[padding + 1] + 27;
+  if (account + 8 > length) return;
+  size_t size = frame[account + 7];
+  if (account + 8 + size <= length)
+    print_message("账户信息", frame + account + 8, size);
 }
 
 //------function----------------------------------------------------------
